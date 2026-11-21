@@ -42,6 +42,15 @@ br_ecdsa_i15_bits2int(uint16_t *x,
 	}
 	br_i15_zero(x, ebitlen);
 	br_i15_decode(x, src, len);
+
+	/*
+	 * br_i15_decode() set x[0] to the actual bit length of the
+	 * decoded value, which may be secret (the ECDSA nonce); we
+	 * restore the announced length so that the shift runs over
+	 * every word whatever the value's length. The words above the
+	 * value were cleared by br_i15_zero(), so the value is unchanged.
+	 */
+	x[0] = ebitlen;
 	br_i15_rshift(x, sc);
 	x[0] = ebitlen;
 }

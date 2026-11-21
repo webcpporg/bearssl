@@ -42,6 +42,15 @@ br_ecdsa_i31_bits2int(uint32_t *x,
 	}
 	br_i31_zero(x, ebitlen);
 	br_i31_decode(x, src, len);
+
+	/*
+	 * br_i31_decode() set x[0] to the actual bit length of the
+	 * decoded value, which may be secret (the ECDSA nonce); we
+	 * restore the announced length so that the shift runs over
+	 * every word whatever the value's length. The words above the
+	 * value were cleared by br_i31_zero(), so the value is unchanged.
+	 */
+	x[0] = ebitlen;
 	br_i31_rshift(x, sc);
 	x[0] = ebitlen;
 }
