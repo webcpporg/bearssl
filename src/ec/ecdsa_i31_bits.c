@@ -29,7 +29,7 @@ void
 br_ecdsa_i31_bits2int(uint32_t *x,
 	const void *src, size_t len, uint32_t ebitlen)
 {
-	uint32_t bitlen, hbitlen;
+	uint32_t bitlen, hbitlen, dbitlen;
 	int sc;
 
 	bitlen = ebitlen - (ebitlen >> 5);
@@ -45,12 +45,21 @@ br_ecdsa_i31_bits2int(uint32_t *x,
 
 	/*
 	 * br_i31_decode() set x[0] to the actual bit length of the
-	 * decoded value, which may be secret (the ECDSA nonce); we
-	 * restore the announced length so that the shift runs over
-	 * every word whatever the value's length. The words above the
-	 * value were cleared by br_i31_zero(), so the value is unchanged.
+	 * decoded value, which may be secret (the ECDSA nonce), so the
+	 * shift must not use it. It must run over every word the decoding
+	 * may have written, which is a public quantity: the len bytes
+	 * decoded may hold more bits than the announced length (P-521:
+	 * 66 bytes, 528 bits, are decoded for a 521-bit order), and their
+	 * top bits, in a word above the announced length, are the ones
+	 * the shift brings down. Words above the value were cleared by
+	 * br_i31_zero() or hold the value's zero top bits, so shifting
+	 * over the larger of the two lengths leaves the value unchanged.
 	 */
-	x[0] = ebitlen;
+	dbitlen = (uint32_t)len << 3;
+	if (dbitlen < bitlen) {
+		dbitlen = bitlen;
+	}
+	x[0] = ((dbitlen / 31) << 5) + (dbitlen % 31);
 	br_i31_rshift(x, sc);
 	x[0] = ebitlen;
 }
