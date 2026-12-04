@@ -1625,26 +1625,38 @@ p256_mulgen(p256_jacobian *P, const unsigned char *k, size_t klen)
 static uint32_t
 check_scalar(const unsigned char *k, size_t klen)
 {
-	uint32_t z;
-	int32_t c;
+	unsigned char kb[32];
+	uint32_t b, cc;
 	size_t u;
 
 	if (klen > 32) {
 		return 0;
 	}
-	z = 0;
-	for (u = 0; u < klen; u ++) {
-		z |= k[u];
+
+	/*
+	 * 0 < k < n if and only if k - 1 < n - 1, with k - 1 computed
+	 * modulo 2^256 (so that k = 0 wraps to the largest value). Both
+	 * subtractions run as borrow chains in one loop, from the least
+	 * significant byte, over k left-padded with zeros to 32 bytes
+	 * (klen is public). The result is the final borrow of the
+	 * second chain: one value derived by arithmetic alone, with no
+	 * test of an intermediate value and no combination of separate
+	 * conditions, which compilers have turned into conditional
+	 * jumps (clang 18 and 22 on x86-64).
+	 */
+	memset(kb, 0, sizeof kb - klen);
+	memcpy(kb + sizeof kb - klen, k, klen);
+	b = 1;
+	cc = 0;
+	for (u = sizeof kb; u -- > 0;) {
+		uint32_t d;
+
+		d = (uint32_t)kb[u] - b;
+		b = d >> 31;
+		cc = ((d & 0xFF) - (uint32_t)P256_N[u]
+			+ (uint32_t)(u == sizeof kb - 1) - cc) >> 31;
 	}
-	if (klen == 32) {
-		c = 0;
-		for (u = 0; u < klen; u ++) {
-			c |= -(int32_t)EQ0(c) & CMP(k[u], P256_N[u]);
-		}
-	} else {
-		c = -1;
-	}
-	return NEQ(z, 0) & LT0(c);
+	return cc;
 }
 
 static uint32_t
